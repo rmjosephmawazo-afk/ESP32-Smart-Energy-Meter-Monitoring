@@ -1,0 +1,21 @@
+{
+ "rules": {
+  ".read": false,
+  ".write": false,
+  "devices": {
+   "$deviceId": {
+    "live": {
+     ".read": "auth != null",
+     ".write": "auth != null && auth.token.email == 'YOUR_DEDICATED_DEVICE_ACCOUNT_EMAIL'"
+    },
+    "history": {
+     ".read": "auth != null",
+     ".write": "auth != null && auth.token.email == 'YOUR_DEDICATED_DEVICE_ACCOUNT_EMAIL'"
+    }
+   }
+  },
+  "users": {
+   "$uid": { ".read": "auth != null && auth.uid == $uid", ".write": "auth != null && auth.uid == $uid" }
+  }
+ }
+}
