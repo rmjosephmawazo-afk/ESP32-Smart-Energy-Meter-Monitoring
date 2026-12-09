@@ -7,7 +7,10 @@ This project uses EMQX as the MQTT broker and Cloudflare as the application/API 
 - Worker URL: `https://smart-energy-meter-monitoring.rmjosephmawazo.workers.dev`
 - D1 database: `smart-energy-meter-db`
 - D1 ID: `75f0b208-0dd1-43ca-b36d-24ccef53166f`
-- EMQX broker: use the hostname shown in the **currently running Serverless deployment**. Do not use the old Dedicated Flex hostname because that deployment is stopped.
+- Active EMQX Serverless broker: `u1021d11.ala.eu-central-1.emqxsl.com`
+- MQTT over TLS port: `8883`
+- WebSocket over TLS port: `8084`
+- CA certificate: download it from this same deployment's Connection Information page.
 
 ## Configure the Worker ingest secret
 1. Open Cloudflare Dashboard → Workers & Pages → `smart-energy-meter-monitoring` → Settings → Variables and Secrets.
