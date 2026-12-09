@@ -7,7 +7,7 @@ This project uses EMQX as the MQTT broker and Cloudflare as the application/API 
 - Worker URL: `https://smart-energy-meter-monitoring.rmjosephmawazo.workers.dev`
 - D1 database: `smart-energy-meter-db`
 - D1 ID: `75f0b208-0dd1-43ca-b36d-24ccef53166f`
-- EMQX broker hostname previously supplied: `f42fe1e0.ala.dedicated.aws.emqxcloud.com`
+- EMQX broker: use the hostname shown in the **currently running Serverless deployment**. Do not use the old Dedicated Flex hostname because that deployment is stopped.
 
 ## Configure the Worker ingest secret
 1. Open Cloudflare Dashboard → Workers & Pages → `smart-energy-meter-monitoring` → Settings → Variables and Secrets.
@@ -19,7 +19,7 @@ The Worker returns HTTP 401 from `/api/ingest` until this secret is configured.
 
 ## EMQX Cloud setup
 1. In your deployment, create a dedicated MQTT authentication account. Do not reuse the Cloudflare account password.
-2. Confirm the TLS MQTT connection details and download the deployment CA certificate.
+2. In the running Serverless deployment, open its Connection Information and copy that deployment’s MQTT host and TLS port. Download the CA certificate for this same deployment. Do not reuse details from the stopped Dedicated Flex deployment.
 3. Open Data Integration and create an HTTP Server connector with base URL:
    `https://smart-energy-meter-monitoring.rmjosephmawazo.workers.dev`
 4. Add a POST action with URL path `/api/ingest`, Content-Type `application/json`, and header `x-ingest-secret` set to the Worker secret.
@@ -64,4 +64,4 @@ HTTP action body:
 - History: `GET /api/readings/history` (Bearer token required)
 
 ## Hardware and security
-Use MQTT over TLS on the port specified by your EMQX deployment (commonly 8883). Install the exact CA certificate and keep certificate verification enabled. Keep Wi-Fi and MQTT credentials in a local `secrets.h`, never in Git. Mains-side meter installation and testing must be performed by a qualified electrician using appropriately rated enclosed equipment. Never connect mains voltage to ESP32 pins.
+In `secrets.h`, set `EMQX_HOST` to the running Serverless deployment host shown in Connection Information. Use MQTT over TLS on the port specified by that deployment (commonly 8883). Install the exact CA certificate and keep certificate verification enabled. Keep Wi-Fi and MQTT credentials in a local `secrets.h`, never in Git. Mains-side meter installation and testing must be performed by a qualified electrician using appropriately rated enclosed equipment. Never connect mains voltage to ESP32 pins.
