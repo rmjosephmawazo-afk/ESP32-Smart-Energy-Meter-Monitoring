@@ -1,52 +1,54 @@
 #include <Arduino.h>
 #include <WiFi.h>
-#include <time.h>
+#include <WiFiClientSecure.h>
+#include <PubSubClient.h>
 #include <PZEM004Tv30.h>
-#include <Firebase_ESP_Client.h>
 #include "secrets.h"
 
-// Example UART2 pins only; confirm your exact ESP32 board and PZEM interface.
-static constexpr int PZEM_RX_PIN=16, PZEM_TX_PIN=17;
-static constexpr uint32_t SAMPLE_MS=5000;
+// Confirm UART pins against your exact ESP32 board and metering interface.
+static constexpr int PZEM_RX_PIN=16;
+static constexpr int PZEM_TX_PIN=17;
+static constexpr uint32_t SAMPLE_INTERVAL_MS=5000;
 HardwareSerial pzemSerial(2);
 PZEM004Tv30 pzem(pzemSerial,PZEM_RX_PIN,PZEM_TX_PIN);
-FirebaseData fbdo;
-FirebaseAuth auth;
-FirebaseConfig config;
-uint32_t lastSample=0,lastWiFi=0;
+WiFiClientSecure tlsClient;
+PubSubClient mqtt(tlsClient);
+uint32_t lastSample=0,lastWifiAttempt=0,lastMqttAttempt=0;
 
 void connectWiFi(){
- if(WiFi.status()==WL_CONNECTED || millis()-lastWiFi<10000)return;
- lastWiFi=millis();WiFi.mode(WIFI_STA);WiFi.begin(WIFI_SSID,WIFI_PASSWORD);
+ if(WiFi.status()==WL_CONNECTED||millis()-lastWifiAttempt<10000)return;
+ lastWifiAttempt=millis();WiFi.mode(WIFI_STA);WiFi.begin(WIFI_SSID,WIFI_PASSWORD);
 }
-void setupFirebase(){
- config.api_key=FIREBASE_API_KEY;config.database_url=FIREBASE_DATABASE_URL;
- auth.user.email=DEVICE_EMAIL;auth.user.password=DEVICE_PASSWORD;
- Firebase.reconnectNetwork(true);fbdo.setBSSLBufferSize(4096,1024);
- Firebase.begin(&config,&auth);
-}
-void upload(float v,float a,float w,float kwh,float hz,float pf){
- if(!Firebase.ready()||WiFi.status()!=WL_CONNECTED)return;
- time_t epoch=time(nullptr);
- if(epoch<1700000000){Serial.println("Waiting for network time synchronization.");return;}
- FirebaseJson j;
- uint64_t stamp=static_cast<uint64_t>(epoch)*1000ULL;
- j.set("voltage",v);j.set("current",a);j.set("power",w);j.set("energy",kwh);
- j.set("frequency",hz);j.set("powerFactor",pf);j.set("timestamp",static_cast<double>(stamp));j.set("deviceStatus","online");
- String path=String("/devices/")+DEVICE_ID;
- if(!Firebase.RTDB.setJSON(&fbdo,path+"/live",&j))Serial.println(fbdo.errorReason());
- if(!Firebase.RTDB.pushJSON(&fbdo,path+"/history",&j))Serial.println(fbdo.errorReason());
+void connectMqtt(){
+ if(WiFi.status()!=WL_CONNECTED||mqtt.connected()||millis()-lastMqttAttempt<5000)return;
+ lastMqttAttempt=millis();
+ String clientId=String("energy-meter-")+DEVICE_ID+"-"+String((uint32_t)ESP.getEfuseMac(),HEX);
+ if(mqtt.connect(clientId.c_str(),MQTT_USERNAME,MQTT_PASSWORD)){
+  Serial.println("Connected securely to EMQX Cloud.");
+ }else{
+  Serial.printf("MQTT connection failed, state=%d\n",mqtt.state());
+ }
 }
 void setup(){
- Serial.begin(115200);pzemSerial.begin(9600,SERIAL_8N1,PZEM_RX_PIN,PZEM_TX_PIN);
- connectWiFi();configTime(0,0,"pool.ntp.org","time.nist.gov");setupFirebase();
- Serial.println("WattWatch ESP32 meter booted");
+ Serial.begin(115200);
+ pzemSerial.begin(9600,SERIAL_8N1,PZEM_RX_PIN,PZEM_TX_PIN);
+ tlsClient.setCACert(EMQX_CA_CERT);
+ mqtt.setServer(EMQX_HOST,EMQX_TLS_PORT);
+ mqtt.setBufferSize(512);
+ connectWiFi();
 }
 void loop(){
- connectWiFi();if(millis()-lastSample<SAMPLE_MS){delay(20);return;}lastSample=millis();
- if(WiFi.status()!=WL_CONNECTED){Serial.println("Wi-Fi offline");return;}
+ connectWiFi();
+ if(WiFi.status()!=WL_CONNECTED){delay(50);return;}
+ if(!mqtt.connected())connectMqtt();
+ mqtt.loop();
+ if(millis()-lastSample<SAMPLE_INTERVAL_MS)return;
+ lastSample=millis();
+ if(!mqtt.connected()){Serial.println("Waiting for MQTT connection.");return;}
  float v=pzem.voltage(),a=pzem.current(),w=pzem.power(),e=pzem.energy(),hz=pzem.frequency(),pf=pzem.pf();
- if(isnan(v)||isnan(a)||isnan(w)||isnan(e)||isnan(hz)||isnan(pf)){Serial.println("Invalid PZEM reading; no upload.");return;}
- Serial.printf("V %.1f | A %.3f | W %.1f | kWh %.3f | Hz %.1f | PF %.2f\\n",v,a,w,e,hz,pf);
- upload(v,a,w,e,hz,pf);
+ if(isnan(v)||isnan(a)||isnan(w)||isnan(e)||isnan(hz)||isnan(pf)){Serial.println("Invalid PZEM reading; skipped.");return;}
+ String payload="{\"device_id\":\""+String(DEVICE_ID)+"\",\"voltage\":"+String(v,1)+",\"current\":"+String(a,3)+",\"power\":"+String(w,1)+",\"energy\":"+String(e,3)+",\"frequency\":"+String(hz,1)+",\"powerFactor\":"+String(pf,2)+",\"timestamp\":"+String((uint64_t)time(nullptr)*1000ULL)+"}";
+ const bool ok=mqtt.publish(MQTT_TOPIC,payload.c_str(),false);
+ Serial.println(ok?"Telemetry published to EMQX.":"MQTT publish failed.");
+ Serial.println(payload);
 }
