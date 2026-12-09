@@ -71,6 +71,14 @@ void loop() {
     return;
   }
 
+  // TLS certificate validation requires the ESP32 clock to be synchronized first.
+  const time_t currentTime = time(nullptr);
+  if (currentTime < 1700000000) {
+    Serial.println("Waiting for NTP time synchronization before secure MQTT.");
+    delay(250);
+    return;
+  }
+
   if (!mqtt.connected()) connectMqtt();
   mqtt.loop();
 
