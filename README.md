@@ -16,7 +16,7 @@ ESP32 publishes JSON telemetry to EMQX over MQTT/TLS. An EMQX Cloud HTTP Service
 ## Setup
 1. Deploy the Worker with a D1 binding named DB pointing to smart-energy-meter-db.
 2. Add a Worker secret named INGEST_SECRET. Use the same value as the custom HTTP header x-ingest-secret in EMQX's HTTP Server connector/action. Never put this value in Git.
-3. Attach the web assets as Worker static assets (login.html, register.html, dashboard.html, css/style.css and js files).
+3. The deployed Worker currently serves the web interface from bundled inline assets. Keep `cloudflare/worker.js` and files under `web/` synchronized when changing the UI.
 4. In EMQX Cloud Data Integration, create an HTTP Server connector pointing to https://smart-energy-meter-monitoring.rmjosephmawazo.workers.dev/api/ingest and configure the x-ingest-secret header. Create a rule for topic smartmeter/energy/telemetry and POST the selected JSON fields.
 5. Configure ESP32 MQTT/TLS credentials locally and publish JSON to smartmeter/energy/telemetry.
 
