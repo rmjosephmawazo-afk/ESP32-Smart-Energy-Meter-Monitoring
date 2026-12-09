@@ -1,0 +1,1 @@
+See root README for architecture and deployment. Bind D1 as DB and set INGEST_SECRET as a Worker secret.
