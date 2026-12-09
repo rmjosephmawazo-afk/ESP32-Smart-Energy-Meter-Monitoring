@@ -2,7 +2,7 @@
 // Copy to secrets.h locally. Never commit secrets.h.
 #define WIFI_SSID "YOUR_WIFI_SSID"
 #define WIFI_PASSWORD "YOUR_WIFI_PASSWORD"
-#define EMQX_HOST "f42fe1e0.ala.dedicated.aws.emqxcloud.com"
+#define EMQX_HOST "YOUR_RUNNING_SERVERLESS_DEPLOYMENT_HOST"
 #define EMQX_TLS_PORT 8883
 #define MQTT_USERNAME "YOUR_EMQX_MQTT_USERNAME"
 #define MQTT_PASSWORD "YOUR_EMQX_MQTT_PASSWORD"
