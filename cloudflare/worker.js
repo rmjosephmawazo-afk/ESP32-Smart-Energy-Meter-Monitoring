@@ -1,6 +1,6 @@
 const j=(x,s=200)=>new Response(JSON.stringify(x),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const te=new TextEncoder(),hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,"0")).join(""),sha=async s=>hex(await crypto.subtle.digest("SHA-256",te.encode(s))),rand=n=>hex(crypto.getRandomValues(new Uint8Array(n)));
-async function pwHash(p,s){const k=await crypto.subtle.importKey("raw",te.encode(p),"PBKDF2",false,["deriveBits"]);return hex(await crypto.subtle.deriveBits({name:"PBKDF2",salt:te.encode(s),iterations:210000,hash:"SHA-256"},k,256));}
+async function pwHash(p,s){const k=await crypto.subtle.importKey("raw",te.encode(p),"PBKDF2",false,["deriveBits"]);return hex(await crypto.subtle.deriveBits({name:"PBKDF2",salt:te.encode(s),iterations:100000,hash:"SHA-256"},k,256));}
 async function getUser(r,e){const t=(r.headers.get("authorization")||"").replace(/^Bearer /i,"");return t?e.DB.prepare("SELECT u.id,u.email,u.display_name FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?").bind(await sha(t),Date.now()).first():null;}
 async function makeSession(e,id){const t=rand(32);await e.DB.prepare("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)").bind(await sha(t),id,Date.now()+604800000).run();return t;}
 export default {async fetch(r,e){const u=new URL(r.url),p=u.pathname;
