@@ -1,57 +1,57 @@
 # ESP32 Smart Energy Meter Monitoring
 
-Dark black IoT electricity dashboard using **ESP32 + PZEM-004T V3.0 + EMQX Cloud + Cloudflare Workers + Cloudflare D1**. Firebase is not part of this architecture.
+Dark black IoT electricity dashboard using **ESP32 + PZEM-004T V3.0 + HTTPS + Cloudflare Workers + Cloudflare D1**. EMQX, MQTT and Firebase are not required in this architecture.
 
 ## Architecture
-ESP32 publishes JSON telemetry to EMQX over MQTT/TLS. An EMQX Cloud HTTP Service Data Integration rule forwards matching messages to the Cloudflare Worker HTTPS endpoint. The Worker validates a private ingest header and stores readings in D1. The same Worker provides registration/login and authenticated reading APIs. Static frontend assets are served by the Worker.
+
+ESP32 reads the PZEM-004T V3.0 and sends JSON telemetry directly to the Cloudflare Worker using HTTPS POST. The Worker validates the private `x-ingest-secret` header and stores readings in D1. The same Worker provides registration/login and authenticated reading APIs. Static frontend assets are served by the Worker.
+
+```
+ESP32 + PZEM-004T V3.0
+        |
+        | HTTPS POST /api/ingest
+        v
+Cloudflare Worker
+        |
+        v
+Cloudflare D1
+        |
+        v
+WattWatch Dashboard
+```
 
 ## Cloudflare resources
-- D1 database: smart-energy-meter-db
-- Database ID: 75f0b208-0dd1-43ca-b36d-24ccef53166f
-- Worker: smart-energy-meter-monitoring
+
+- D1 database: `smart-energy-meter-db`
+- Worker: `smart-energy-meter-monitoring`
 - Worker URL: https://smart-energy-meter-monitoring.rmjosephmawazo.workers.dev
-- SQL schema: cloudflare/schema.sql
-- Worker source: cloudflare/worker.js
+- Ingest endpoint: https://smart-energy-meter-monitoring.rmjosephmawazo.workers.dev/api/ingest
+- SQL schema: `cloudflare/schema.sql`
+- Worker source: `cloudflare/worker.js`
 
-## Setup
-1. Deploy the Worker with a D1 binding named DB pointing to smart-energy-meter-db.
-2. Add a Worker secret named INGEST_SECRET. Use the same value as the custom HTTP header x-ingest-secret in EMQX's HTTP Server connector/action. Never put this value in Git.
-3. The deployed Worker currently serves the web interface from bundled inline assets. Keep `cloudflare/worker.js` and files under `web/` synchronized when changing the UI.
-4. In EMQX Cloud Data Integration, create an HTTP Server connector with base URL:
-   `https://smart-energy-meter-monitoring.rmjosephmawazo.workers.dev`
-   Then create a POST action with URL path `/api/ingest`, Content-Type `application/json`, and header `x-ingest-secret` set to the Worker secret.
-5. Create the rule for topic `smartmeter/energy/telemetry` using the explicit payload-field mapping below. This is important: the action body uses `${device_id}`, `${voltage}`, etc., so the rule must select those fields as top-level columns rather than only selecting the whole message.
+## Firmware setup
 
-Example rule SQL:
-```sql
-SELECT
-  payload.device_id AS device_id,
-  payload.voltage AS voltage,
-  payload.current AS current,
-  payload.power AS power,
-  payload.energy AS energy,
-  payload.frequency AS frequency,
-  payload.powerFactor AS powerFactor,
-  payload.timestamp AS timestamp
-FROM
-  "smartmeter/energy/telemetry"
-```
+1. Open `firmware/ESP32_Energy_Meter_Arduino/` in Arduino IDE or use the PlatformIO project.
+2. Copy `secrets.example.h` to a local file named `secrets.h` in the same folder.
+3. Enter your Wi-Fi name and password locally.
+4. Set `INGEST_SECRET` to the value of the Cloudflare Worker secret named `INGEST_SECRET`. Do not put the secret in GitHub or send it in chat.
+5. Keep `WORKER_INGEST_URL` pointed to the HTTPS ingest endpoint shown above.
+6. Add the trusted root CA certificate for the Worker HTTPS certificate to `WORKER_ROOT_CA`. Certificate verification must stay enabled; never use `setInsecure()`.
+7. Confirm the PZEM UART pins match your exact ESP32 board. The example uses RX GPIO16 and TX GPIO17.
+8. Build and upload the firmware. Open Serial Monitor at 115200 baud.
 
-HTTP action body:
-```json
-{
-  "device_id": "${device_id}",
-  "voltage": ${voltage},
-  "current": ${current},
-  "power": ${power},
-  "energy": ${energy},
-  "frequency": ${frequency},
-  "powerFactor": ${powerFactor},
-  "timestamp": ${timestamp}
-}
-```
+The firmware waits for Wi-Fi and NTP time synchronization, reads the meter every five seconds, and posts valid readings directly to Cloudflare over HTTPS. A successful ingest returns HTTP 201.
+
+## Worker ingest security
+
+The Worker binding must include:
+- D1 database binding named `DB`.
+- Secret binding named `INGEST_SECRET`.
+
+The ESP32 sends the secret in the `x-ingest-secret` HTTP header. The value must match the Worker secret exactly. Rotate it if it has ever been exposed. Never commit local `secrets.h`.
 
 ## Telemetry JSON
+
 ```json
 {
   "device_id": "energy-meter-01",
@@ -65,10 +65,17 @@ HTTP action body:
 }
 ```
 
-The dashboard uses real data only. It displays zero values and OFFLINE until readings arrive. History is stored in D1.
+The Worker accepts this JSON at `POST /api/ingest`. The dashboard uses real data only and displays zero values/OFFLINE until readings arrive.
 
-## Login security
-Passwords are hashed using PBKDF2-SHA256; the API issues random bearer sessions stored as SHA-256 hashes in D1. Session tokens are held in sessionStorage. Registration currently allows account creation; protect registration or add administrator approval before exposing a public production service.
+## API checks
+
+- Health: `GET /api/health`
+- Ingest: `POST /api/ingest` (requires `x-ingest-secret`)
+- Login: `POST /api/auth/login`
+- Register: `POST /api/auth/register`
+- Latest reading: `GET /api/readings/latest` (Bearer token required)
+- History: `GET /api/readings/history` (Bearer token required)
 
 ## Safety
-Mains-side metering must be installed and tested by a qualified electrician using correctly rated enclosed equipment and isolation. Never connect mains voltage to ESP32 GPIO pins. Do not commit MQTT passwords, Wi-Fi credentials, Worker secrets or API tokens.
+
+Mains-side metering must be installed and tested by a qualified electrician using correctly rated enclosed equipment and isolation. Never connect mains voltage to ESP32 GPIO pins. Keep Wi-Fi credentials and Worker secrets out of source control.
