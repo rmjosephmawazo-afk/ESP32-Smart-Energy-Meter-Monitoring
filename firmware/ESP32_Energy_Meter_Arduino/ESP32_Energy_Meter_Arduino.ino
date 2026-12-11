@@ -95,6 +95,14 @@ void loop() {
   payload += "\"timestamp\":" + String((uint64_t)epoch * 1000ULL);
   payload += "}";
 
+  IPAddress workerIP;
+  const char *workerHost = "smart-energy-meter-monitoring.rmjosephmawazo.workers.dev";
+  if (WiFi.hostByName(workerHost, workerIP) != 1) {
+    Serial.println("Worker DNS lookup failed. HTTPS request not attempted.");
+    return;
+  }
+  Serial.printf("Worker DNS resolved: %s\\n", workerIP.toString().c_str());
+
   HTTPClient https;
   https.setTimeout(15000);
   https.setConnectTimeout(15000);
