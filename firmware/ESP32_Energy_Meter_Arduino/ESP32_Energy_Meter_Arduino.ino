@@ -1,8 +1,9 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
+#include <HTTPClient.h>
 #include <time.h>
-#include <PubSubClient.h>
+#include <math.h>
 #include <PZEM004Tv30.h>
 #include "secrets.h"
 
@@ -10,19 +11,18 @@
 static constexpr int PZEM_RX_PIN = 16;
 static constexpr int PZEM_TX_PIN = 17;
 static constexpr uint32_t SAMPLE_INTERVAL_MS = 5000;
+static constexpr uint32_t WIFI_RETRY_INTERVAL_MS = 10000;
 
 HardwareSerial pzemSerial(2);
 PZEM004Tv30 pzem(pzemSerial, PZEM_RX_PIN, PZEM_TX_PIN);
 WiFiClientSecure tlsClient;
-PubSubClient mqtt(tlsClient);
 
 uint32_t lastSample = 0;
 uint32_t lastWifiAttempt = 0;
-uint32_t lastMqttAttempt = 0;
 
 void connectWiFi() {
   if (WiFi.status() == WL_CONNECTED) return;
-  if (lastWifiAttempt != 0 && millis() - lastWifiAttempt < 10000) return;
+  if (lastWifiAttempt != 0 && millis() - lastWifiAttempt < WIFI_RETRY_INTERVAL_MS) return;
 
   lastWifiAttempt = millis();
   Serial.println("Connecting to Wi-Fi...");
@@ -30,34 +30,18 @@ void connectWiFi() {
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 }
 
-void connectMqtt() {
-  if (WiFi.status() != WL_CONNECTED || mqtt.connected()) return;
-  if (lastMqttAttempt != 0 && millis() - lastMqttAttempt < 5000) return;
-
-  lastMqttAttempt = millis();
-  String clientId = String("energy-meter-") + DEVICE_ID + "-" +
-                    String((uint32_t)ESP.getEfuseMac(), HEX);
-
-  Serial.print("Connecting to EMQX...");
-  if (mqtt.connect(clientId.c_str(), MQTT_USERNAME, MQTT_PASSWORD)) {
-    Serial.println(" connected.");
-  } else {
-    Serial.printf(" failed, MQTT state=%d\n", mqtt.state());
-  }
+bool timeIsReady() {
+  return time(nullptr) >= 1700000000;
 }
 
 void setup() {
   Serial.begin(115200);
   delay(300);
-
   pzemSerial.begin(9600, SERIAL_8N1, PZEM_RX_PIN, PZEM_TX_PIN);
 
-  // Verify the broker certificate. Do not replace this with setInsecure().
-  tlsClient.setCACert(EMQX_CA_CERT);
-  mqtt.setServer(EMQX_HOST, EMQX_TLS_PORT);
-  mqtt.setBufferSize(512);
-  mqtt.setKeepAlive(30);
-  mqtt.setSocketTimeout(10);
+  // Keep certificate verification enabled. Add the trusted root CA for
+  // workers.dev to WORKER_ROOT_CA in your local secrets.h.
+  tlsClient.setCACert(WORKER_ROOT_CA);
 
   configTime(0, 0, "pool.ntp.org", "time.nist.gov");
   connectWiFi();
@@ -65,30 +49,19 @@ void setup() {
 
 void loop() {
   connectWiFi();
-
   if (WiFi.status() != WL_CONNECTED) {
     delay(50);
     return;
   }
 
-  // TLS certificate validation requires the ESP32 clock to be synchronized first.
-  const time_t currentTime = time(nullptr);
-  if (currentTime < 1700000000) {
-    Serial.println("Waiting for NTP time synchronization before secure MQTT.");
+  if (!timeIsReady()) {
+    Serial.println("Waiting for NTP time synchronization before HTTPS.");
     delay(250);
     return;
   }
 
-  if (!mqtt.connected()) connectMqtt();
-  mqtt.loop();
-
   if (millis() - lastSample < SAMPLE_INTERVAL_MS) return;
   lastSample = millis();
-
-  if (!mqtt.connected()) {
-    Serial.println("Waiting for MQTT connection.");
-    return;
-  }
 
   const float voltage = pzem.voltage();
   const float current = pzem.current();
@@ -97,15 +70,15 @@ void loop() {
   const float frequency = pzem.frequency();
   const float powerFactor = pzem.pf();
 
-  if (isnan(voltage) || isnan(current) || isnan(power) ||
-      isnan(energy) || isnan(frequency) || isnan(powerFactor)) {
-    Serial.println("Invalid PZEM reading. Check the sensor communication.");
+  if (!isfinite(voltage) || !isfinite(current) || !isfinite(power) ||
+      !isfinite(energy) || !isfinite(frequency) || !isfinite(powerFactor)) {
+    Serial.println("Invalid PZEM reading. Check meter communication and wiring.");
     return;
   }
 
   const time_t epoch = time(nullptr);
   if (epoch < 1700000000) {
-    Serial.println("Waiting for NTP time synchronization.");
+    Serial.println("Clock is not synchronized; skipping upload.");
     return;
   }
 
@@ -120,7 +93,23 @@ void loop() {
   payload += "\"timestamp\":" + String((uint64_t)epoch * 1000ULL);
   payload += "}";
 
-  const bool published = mqtt.publish(MQTT_TOPIC, payload.c_str(), false);
-  Serial.println(published ? "Telemetry published to EMQX." : "MQTT publish failed.");
-  Serial.println(payload);
+  HTTPClient https;
+  https.setTimeout(10000);
+  if (!https.begin(tlsClient, WORKER_INGEST_URL)) {
+    Serial.println("Could not start HTTPS connection.");
+    return;
+  }
+
+  https.addHeader("Content-Type", "application/json");
+  https.addHeader("x-ingest-secret", INGEST_SECRET);
+  const int httpCode = https.POST(payload);
+  const String response = httpCode > 0 ? https.getString() : https.errorToString(httpCode);
+  https.end();
+
+  if (httpCode == 201) {
+    Serial.println("Telemetry accepted by Cloudflare Worker.");
+  } else {
+    Serial.printf("HTTPS upload failed. HTTP code: %d\n", httpCode);
+  }
+  Serial.println(response);
 }
