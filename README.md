@@ -36,11 +36,11 @@ WattWatch Dashboard
 3. Enter your Wi-Fi name and password locally.
 4. Set `INGEST_SECRET` to the value of the Cloudflare Worker secret named `INGEST_SECRET`. Do not put the secret in GitHub or send it in chat.
 5. Keep `WORKER_INGEST_URL` pointed to the HTTPS ingest endpoint shown above.
-6. Add the trusted root CA certificate for the Worker HTTPS certificate to `WORKER_ROOT_CA`. Certificate verification must stay enabled; never use `setInsecure()`.
+6. Keep `worker_ca_bundle.h` beside the sketch. It contains the trusted GTS and Let's Encrypt root certificates used to verify the current `workers.dev` certificate chains. The firmware uses this bundle automatically; never use `setInsecure()`.
 7. Confirm the PZEM UART pins match your exact ESP32 board. The example uses RX GPIO16 and TX GPIO17.
 8. Build and upload the firmware. Open Serial Monitor at 115200 baud.
 
-The firmware waits for Wi-Fi and NTP time synchronization, reads the meter every five seconds, and posts valid readings directly to Cloudflare over HTTPS. A successful ingest returns HTTP 201.
+The firmware waits for Wi-Fi and NTP time synchronization, resolves the Worker hostname, reads the meter every five seconds, and posts valid readings directly to Cloudflare over HTTPS. A successful ingest returns HTTP 201. If transport fails, Serial Monitor prints the DNS result, HTTP transport error, and TLS diagnostic.
 
 ## Worker ingest security
 
@@ -79,3 +79,12 @@ The Worker accepts this JSON at `POST /api/ingest`. The dashboard uses real data
 ## Safety
 
 Mains-side metering must be installed and tested by a qualified electrician using correctly rated enclosed equipment and isolation. Never connect mains voltage to ESP32 GPIO pins. Keep Wi-Fi credentials and Worker secrets out of source control.
+
+
+## HTTPS troubleshooting
+
+- **HTTP code -1 / connection refused:** the ESP32 did not receive an HTTP response. Check the printed DNS result and TLS diagnostic; this is before Worker authentication or D1 storage.
+- **HTTP 401:** the local `INGEST_SECRET` does not match the Worker secret.
+- **HTTP 400:** the telemetry JSON or one of its values was rejected.
+- **HTTP 500:** inspect the Worker/D1 runtime error.
+- Keep the device clock synchronized before TLS and keep `worker_ca_bundle.h` up to date as public certificate chains can rotate.
