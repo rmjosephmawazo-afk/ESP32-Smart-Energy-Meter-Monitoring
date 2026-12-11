@@ -90,3 +90,27 @@ Mains-side metering must be installed and tested by a qualified electrician usin
 - **HTTP 400:** the telemetry JSON or one of its values was rejected.
 - **HTTP 500:** inspect the Worker/D1 runtime error.
 - Keep the device clock synchronized before TLS and keep `worker_ca_bundle.h` up to date as public certificate chains can rotate.
+
+## Password recovery (Supabase Auth + Cloudflare D1)
+
+WattWatch keeps its existing email/password login and PBKDF2 password hashes in Cloudflare D1. Supabase Auth is used to verify that the person requesting a reset controls the email address; after verification, the Cloudflare Worker updates the existing D1 password hash and invalidates old WattWatch sessions. Existing accounts are not automatically migrated or deleted.
+
+### One-time Supabase dashboard configuration
+
+In the **WattWatch-Auth** Supabase project:
+
+1. Open **Authentication → URL Configuration**.
+2. Set **Site URL** to `https://smart-energy-meter-monitoring.rmjosephmawazo.workers.dev`.
+3. Add this exact entry under **Redirect URLs**: `https://smart-energy-meter-monitoring.rmjosephmawazo.workers.dev/reset-password.html`.
+4. Confirm **Email** authentication is enabled under **Authentication → Sign In / Providers**.
+
+Supabase's built-in email service may be restricted and rate-limited on the free tier. For reliable delivery to ordinary user addresses, configure a custom SMTP provider under **Authentication → SMTP Settings**. Do not put SMTP passwords, Supabase secret/service-role keys, or other private credentials in frontend files or GitHub.
+
+### User recovery steps
+
+1. On the WattWatch login page, enter the account email and choose **Forgot password?**.
+2. Open the verification link in the same browser where the request was made.
+3. Choose a new password (at least 10 characters).
+4. Sign in again using the new password.
+
+The browser uses the Supabase publishable key only. The Worker validates the Supabase access token server-side before changing D1. Never expose a Supabase secret/service-role key in browser code.
