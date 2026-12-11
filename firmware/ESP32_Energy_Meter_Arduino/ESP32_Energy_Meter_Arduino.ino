@@ -37,11 +37,12 @@ bool timeIsReady() {
 }
 
 void sendHeartbeat() {
-  if (millis() - lastHeartbeat < 10000) return;
+  // Send the first heartbeat immediately, then every five seconds.
+  if (lastHeartbeat != 0 && millis() - lastHeartbeat < 5000) return;
   lastHeartbeat = millis();
   HTTPClient heartbeat;
-  heartbeat.setTimeout(10000);
-  heartbeat.setConnectTimeout(10000);
+  heartbeat.setTimeout(4000);
+  heartbeat.setConnectTimeout(3000);
   heartbeat.setReuse(false);
   String heartbeatUrl = String(WORKER_INGEST_URL);
   heartbeatUrl.replace("/api/ingest", "/api/heartbeat");
