@@ -6,6 +6,7 @@
 #include <math.h>
 #include <PZEM004Tv30.h>
 #include "secrets.h"
+#include "worker_ca_bundle.h"
 
 // Example UART2 pins. Confirm the pinout for your exact ESP32 board.
 static constexpr int PZEM_RX_PIN = 16;
@@ -41,7 +42,7 @@ void setup() {
 
   // Keep certificate verification enabled. Add the trusted root CA for
   // workers.dev to WORKER_ROOT_CA in your local secrets.h.
-  tlsClient.setCACert(WORKER_ROOT_CA);
+  tlsClient.setCACert(WORKER_CA_BUNDLE);
   tlsClient.setHandshakeTimeout(15);
   tlsClient.setTimeout(15000);
 
