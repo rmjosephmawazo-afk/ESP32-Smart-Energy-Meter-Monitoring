@@ -42,6 +42,8 @@ WattWatch Dashboard
 
 The firmware waits for Wi-Fi and NTP time synchronization, resolves the Worker hostname, reads the meter every five seconds, and posts valid readings directly to Cloudflare over HTTPS. A successful ingest returns HTTP 201. If transport fails, Serial Monitor prints the DNS result, HTTP transport error, and TLS diagnostic.
 
+The firmware also sends an authenticated device heartbeat to `POST /api/heartbeat` every 10 seconds, independently of the PZEM measurement values. The dashboard polls the latest device state every 3 seconds. The Worker reports **ONLINE** while the last heartbeat is less than 30 seconds old; otherwise it reports **OFFLINE**. A temporary dashboard API polling error no longer forces the device status to OFFLINE.
+
 ## Worker ingest security
 
 The Worker binding must include:
