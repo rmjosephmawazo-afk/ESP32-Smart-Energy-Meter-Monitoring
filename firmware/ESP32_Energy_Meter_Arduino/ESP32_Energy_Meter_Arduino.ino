@@ -19,6 +19,7 @@ PZEM004Tv30 pzem(pzemSerial, PZEM_RX_PIN, PZEM_TX_PIN);
 WiFiClientSecure tlsClient;
 
 uint32_t lastSample = 0;
+uint32_t lastHeartbeat = 0;
 uint32_t lastWifiAttempt = 0;
 
 void connectWiFi() {
@@ -33,6 +34,28 @@ void connectWiFi() {
 
 bool timeIsReady() {
   return time(nullptr) >= 1700000000;
+}
+
+void sendHeartbeat() {
+  if (millis() - lastHeartbeat < 10000) return;
+  lastHeartbeat = millis();
+  HTTPClient heartbeat;
+  heartbeat.setTimeout(10000);
+  heartbeat.setConnectTimeout(10000);
+  heartbeat.setReuse(false);
+  String heartbeatUrl = String(WORKER_INGEST_URL);
+  heartbeatUrl.replace("/api/ingest", "/api/heartbeat");
+  if (!heartbeat.begin(tlsClient, heartbeatUrl)) {
+    Serial.println("Heartbeat HTTPS initialization failed.");
+    return;
+  }
+  heartbeat.addHeader("Content-Type", "application/json");
+  heartbeat.addHeader("x-ingest-secret", INGEST_SECRET);
+  String body = String("{\"device_id\":\"") + DEVICE_ID + "\"}";
+  const int code = heartbeat.POST(body);
+  if (code == 200) Serial.println("Device heartbeat accepted.");
+  else Serial.printf("Device heartbeat failed: %d (%s)\n", code, heartbeat.errorToString(code).c_str());
+  heartbeat.end();
 }
 
 void setup() {
@@ -62,6 +85,8 @@ void loop() {
     delay(250);
     return;
   }
+
+  sendHeartbeat();
 
   if (millis() - lastSample < SAMPLE_INTERVAL_MS) return;
   lastSample = millis();
