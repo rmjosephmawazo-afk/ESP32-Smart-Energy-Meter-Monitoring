@@ -1,70 +1,44 @@
-# EMQX Cloud to Cloudflare D1
+# Direct HTTPS ESP32 to Cloudflare Setup
 
-This project uses EMQX as the MQTT broker and Cloudflare as the application/API and database platform. Firebase is not required.
+This project sends meter readings directly from the ESP32 to Cloudflare. No MQTT broker or EMQX deployment is needed.
 
-## Current resources
-- Cloudflare Worker: `smart-energy-meter-monitoring`
+## Cloudflare resources
+
+- Worker: `smart-energy-meter-monitoring`
 - Worker URL: `https://smart-energy-meter-monitoring.rmjosephmawazo.workers.dev`
+- Ingest endpoint: `https://smart-energy-meter-monitoring.rmjosephmawazo.workers.dev/api/ingest`
 - D1 database: `smart-energy-meter-db`
-- D1 ID: `75f0b208-0dd1-43ca-b36d-24ccef53166f`
-- Active EMQX Serverless broker: `u1021d11.ala.eu-central-1.emqxsl.com`
-- MQTT over TLS port: `8883`
-- WebSocket over TLS port: `8084`
-- CA certificate: download it from this same deployment's Connection Information page.
 
-## Configure the Worker ingest secret
-1. Open Cloudflare Dashboard → Workers & Pages → `smart-energy-meter-monitoring` → Settings → Variables and Secrets.
-2. Add a secret binding named `INGEST_SECRET`.
-3. Generate a long random value and save it in a password manager. Do not put it in GitHub or public messages.
-4. Use that exact same value as the `x-ingest-secret` header in the EMQX HTTP Server connector/action.
+## Worker configuration
 
-The Worker returns HTTP 401 from `/api/ingest` until this secret is configured.
+In Cloudflare Dashboard → Workers & Pages → `smart-energy-meter-monitoring` → Settings → Variables and Secrets, confirm:
 
-## EMQX Cloud setup
-1. In your deployment, create a dedicated MQTT authentication account. Do not reuse the Cloudflare account password.
-2. In the running Serverless deployment, open its Connection Information and copy that deployment’s MQTT host and TLS port. Download the CA certificate for this same deployment. Do not reuse details from the stopped Dedicated Flex deployment.
-3. Open Data Integration and create an HTTP Server connector with base URL:
-   `https://smart-energy-meter-monitoring.rmjosephmawazo.workers.dev`
-4. Add a POST action with URL path `/api/ingest`, Content-Type `application/json`, and header `x-ingest-secret` set to the Worker secret.
-5. Create a rule matching the telemetry topic:
-   `smartmeter/energy/telemetry`
+1. D1 binding named `DB` points to `smart-energy-meter-db`.
+2. Secret binding named `INGEST_SECRET` exists.
 
-Example SQL:
-```sql
-SELECT
-  payload.device_id AS device_id,
-  payload.voltage AS voltage,
-  payload.current AS current,
-  payload.power AS power,
-  payload.energy AS energy,
-  payload.frequency AS frequency,
-  payload.powerFactor AS powerFactor,
-  payload.timestamp AS timestamp
-FROM
-  "smartmeter/energy/telemetry"
-```
+Generate a strong private secret if needed. Store it securely and use the same value in the local ESP32 `secrets.h` file. Never commit it to GitHub or paste it into chat.
 
-HTTP action body:
-```json
-{
-  "device_id": "${device_id}",
-  "voltage": ${voltage},
-  "current": ${current},
-  "power": ${power},
-  "energy": ${energy},
-  "frequency": ${frequency},
-  "powerFactor": ${powerFactor},
-  "timestamp": ${timestamp}
-}
-```
+## ESP32 firmware
 
-## API checks
-- Health: `GET /api/health`
-- Ingest: `POST /api/ingest` (requires `x-ingest-secret`)
-- Login: `POST /api/auth/login`
-- Register: `POST /api/auth/register`
-- Latest reading: `GET /api/readings/latest` (Bearer token required)
-- History: `GET /api/readings/history` (Bearer token required)
+1. Open `firmware/ESP32_Energy_Meter_Arduino/`.
+2. Copy `secrets.example.h` to `secrets.h`.
+3. Configure Wi-Fi, the Worker ingest secret, and the trusted HTTPS root CA.
+4. Keep TLS certificate verification enabled.
+5. Upload the sketch and open Serial Monitor at 115200 baud.
 
-## Hardware and security
-In `secrets.h`, set `EMQX_HOST` to the running Serverless deployment host shown in Connection Information. Use MQTT over TLS on the port specified by that deployment (commonly 8883). Install the exact CA certificate and keep certificate verification enabled. Keep Wi-Fi and MQTT credentials in a local `secrets.h`, never in Git. Mains-side meter installation and testing must be performed by a qualified electrician using appropriately rated enclosed equipment. Never connect mains voltage to ESP32 pins.
+The firmware sends a JSON POST every five seconds to `/api/ingest`. HTTP 201 means the Worker accepted the reading.
+
+## Payload fields
+
+The payload contains `device_id`, `voltage`, `current`, `power`, `energy`, `frequency`, `powerFactor`, and a millisecond Unix `timestamp`. These match the current Worker ingest handler.
+
+## Troubleshooting
+
+- HTTP 401: the local `INGEST_SECRET` does not match the Worker secret.
+- TLS/certificate error: verify the correct trusted root CA is installed and the ESP32 clock synchronized; do not disable certificate verification.
+- HTTP 400: inspect the PZEM readings and JSON fields.
+- No dashboard readings: confirm the Worker returned HTTP 201 and check the D1 `readings` table.
+
+## Safety
+
+Mains-side metering must be installed and tested by a qualified electrician. Never connect mains voltage to ESP32 GPIO pins.
