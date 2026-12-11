@@ -1,21 +1,17 @@
 #pragma once
-// Make a LOCAL copy named secrets.h in this same sketch folder.
-// Never upload secrets.h or real credentials to GitHub.
+// Copy this file to secrets.h in this folder and fill in local values.
+// Do not commit secrets.h or share its contents.
 
 #define WIFI_SSID "YOUR_WIFI_NAME"
 #define WIFI_PASSWORD "YOUR_WIFI_PASSWORD"
 
-#define EMQX_HOST "u1021d11.ala.eu-central-1.emqxsl.com"
-#define EMQX_TLS_PORT 8883
-
-#define MQTT_USERNAME "esp32-device"
-#define MQTT_PASSWORD "YOUR_MQTT_PASSWORD"
-
+#define WORKER_INGEST_URL "https://smart-energy-meter-monitoring.rmjosephmawazo.workers.dev/api/ingest"
+#define INGEST_SECRET "PASTE_THE_CLOUDFLARE_INGEST_SECRET_HERE"
 #define DEVICE_ID "energy-meter-01"
-#define MQTT_TOPIC "smartmeter/energy/telemetry"
 
-// Paste the COMPLETE CA certificate downloaded from this EMQX deployment.
-// Keep BEGIN/END CERTIFICATE lines and all original line breaks.
-static const char EMQX_CA_CERT[] PROGMEM = R"PEM(
-PASTE_COMPLETE_EMQX_CA_CERTIFICATE_HERE
+// Paste the trusted root CA certificate that validates the workers.dev
+// HTTPS certificate. Keep certificate verification enabled; do not use
+// setInsecure(). Obtain the CA chain from a trusted certificate source.
+static const char WORKER_ROOT_CA[] PROGMEM = R"PEM(
+PASTE_TRUSTED_ROOT_CA_CERTIFICATE_HERE
 )PEM";
