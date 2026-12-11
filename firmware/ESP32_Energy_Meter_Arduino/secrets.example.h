@@ -9,9 +9,4 @@
 #define INGEST_SECRET "PASTE_THE_CLOUDFLARE_INGEST_SECRET_HERE"
 #define DEVICE_ID "energy-meter-01"
 
-// Paste the trusted root CA certificate that validates the workers.dev
-// HTTPS certificate. Keep certificate verification enabled; do not use
-// setInsecure(). Obtain the CA chain from a trusted certificate source.
-static const char WORKER_ROOT_CA[] PROGMEM = R"PEM(
-PASTE_TRUSTED_ROOT_CA_CERTIFICATE_HERE
-)PEM";
+// TLS trust anchors are provided by worker_ca_bundle.h in this folder.
