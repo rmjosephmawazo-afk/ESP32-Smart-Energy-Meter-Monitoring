@@ -122,7 +122,7 @@ void loop() {
   } else {
     response = https.errorToString(httpCode);
     char tlsError[160] = {0};
-    const int tlsErrorCode = tlsClient.getLastSSLError(tlsError, sizeof(tlsError));
+    const int tlsErrorCode = tlsClient.lastError(tlsError, sizeof(tlsError));
     Serial.printf("Transport detail: %s\n", response.c_str());
     Serial.printf("TLS diagnostic code: %d\n", tlsErrorCode);
     if (tlsError[0] != '\0') {
