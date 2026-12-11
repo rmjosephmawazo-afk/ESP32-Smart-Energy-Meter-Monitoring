@@ -101,7 +101,7 @@ void loop() {
     Serial.println("Worker DNS lookup failed. HTTPS request not attempted.");
     return;
   }
-  Serial.printf("Worker DNS resolved: %s\\n", workerIP.toString().c_str());
+  Serial.printf("Worker DNS resolved: %s\n", workerIP.toString().c_str());
 
   HTTPClient https;
   https.setTimeout(15000);
@@ -122,10 +122,10 @@ void loop() {
     response = https.errorToString(httpCode);
     char tlsError[160] = {0};
     const int tlsErrorCode = tlsClient.getLastSSLError(tlsError, sizeof(tlsError));
-    Serial.printf("Transport detail: %s\\n", response.c_str());
-    Serial.printf("TLS diagnostic code: %d\\n", tlsErrorCode);
-    if (tlsError[0] != '\\0') {
-      Serial.printf("TLS diagnostic: %s\\n", tlsError);
+    Serial.printf("Transport detail: %s\n", response.c_str());
+    Serial.printf("TLS diagnostic code: %d\n", tlsErrorCode);
+    if (tlsError[0] != '\0') {
+      Serial.printf("TLS diagnostic: %s\n", tlsError);
     } else {
       Serial.println("TLS diagnostic: no certificate/handshake detail reported by the client.");
     }
