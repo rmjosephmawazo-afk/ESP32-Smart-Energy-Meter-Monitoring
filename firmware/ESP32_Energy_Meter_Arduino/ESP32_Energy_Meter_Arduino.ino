@@ -42,6 +42,8 @@ void setup() {
   // Keep certificate verification enabled. Add the trusted root CA for
   // workers.dev to WORKER_ROOT_CA in your local secrets.h.
   tlsClient.setCACert(WORKER_ROOT_CA);
+  tlsClient.setHandshakeTimeout(15);
+  tlsClient.setTimeout(15000);
 
   configTime(0, 0, "pool.ntp.org", "time.nist.gov");
   connectWiFi();
@@ -94,7 +96,9 @@ void loop() {
   payload += "}";
 
   HTTPClient https;
-  https.setTimeout(10000);
+  https.setTimeout(15000);
+  https.setConnectTimeout(15000);
+  https.setReuse(false);
   if (!https.begin(tlsClient, WORKER_INGEST_URL)) {
     Serial.println("Could not start HTTPS connection.");
     return;
@@ -103,7 +107,21 @@ void loop() {
   https.addHeader("Content-Type", "application/json");
   https.addHeader("x-ingest-secret", INGEST_SECRET);
   const int httpCode = https.POST(payload);
-  const String response = httpCode > 0 ? https.getString() : https.errorToString(httpCode);
+  String response;
+  if (httpCode > 0) {
+    response = https.getString();
+  } else {
+    response = https.errorToString(httpCode);
+    char tlsError[160] = {0};
+    const int tlsErrorCode = tlsClient.getLastSSLError(tlsError, sizeof(tlsError));
+    Serial.printf("Transport detail: %s\\n", response.c_str());
+    Serial.printf("TLS diagnostic code: %d\\n", tlsErrorCode);
+    if (tlsError[0] != '\\0') {
+      Serial.printf("TLS diagnostic: %s\\n", tlsError);
+    } else {
+      Serial.println("TLS diagnostic: no certificate/handshake detail reported by the client.");
+    }
+  }
   https.end();
 
   if (httpCode == 201) {
