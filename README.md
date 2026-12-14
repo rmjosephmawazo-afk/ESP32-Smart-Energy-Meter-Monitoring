@@ -114,3 +114,20 @@ Supabase's built-in email service may be restricted and rate-limited on the free
 4. Sign in again using the new password.
 
 The browser uses the Supabase publishable key only. The Worker validates the Supabase access token server-side before changing D1. Never expose a Supabase secret/service-role key in browser code.
+
+
+## Appliance control foundation
+
+The dashboard includes a Device Control page at `/devices.html`. Signed-in users can add appliance records (light, fan, air conditioner, socket, pump or other), assign relay channels 1–8, queue ON/OFF commands, and view the last state reported by the ESP32. The Worker creates the `appliance_devices` table on first API use; the matching SQL is also included in `cloudflare/schema.sql` for reproducible setup.
+
+Authenticated dashboard endpoints:
+- `GET /api/appliances` — list the signed-in user's appliances and reported status.
+- `POST /api/appliances` — add an appliance with a unique relay channel.
+- `PATCH /api/appliances/:id` — queue an ON/OFF desired state.
+- `DELETE /api/appliances/:id` — remove an appliance.
+
+ESP32 endpoints (require the existing `x-ingest-secret`):
+- `POST /api/appliances/poll` — fetch pending desired states for the controller.
+- `POST /api/appliances/report` — report actual relay states after applying commands.
+
+**Hardware integration is not yet activated.** The current ESP32 firmware only reports energy-meter telemetry and heartbeat; it does not yet poll appliance commands or drive relay outputs. Relay GPIO pins, active-high/active-low behavior, channel count, and switching ratings depend on the actual relay board and installation. Do not connect mains appliances or use dashboard commands until a qualified person has installed and verified appropriately rated switching hardware and the matching firmware configuration. Air conditioners may require a suitably rated contactor rather than a small PCB relay.
