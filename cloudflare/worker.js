@@ -6,7 +6,8 @@ async function getUser(r,e){const t=(r.headers.get("authorization")||"").replace
 async function makeSession(e,id){const t=rand(32);await e.DB.prepare("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)").bind(await sha(t),id,Date.now()+604800000).run();return t;}
 
 async function ensureApplianceTable(db){await db.prepare("CREATE TABLE IF NOT EXISTS appliance_devices (id TEXT PRIMARY KEY,user_id TEXT NOT NULL,device_id TEXT NOT NULL DEFAULT 'energy-meter-01',name TEXT NOT NULL,kind TEXT NOT NULL,relay_channel INTEGER NOT NULL,desired_state TEXT NOT NULL DEFAULT 'OFF',reported_state TEXT NOT NULL DEFAULT 'UNKNOWN',last_seen INTEGER NOT NULL DEFAULT 0,updated_at INTEGER NOT NULL,UNIQUE(user_id,device_id,relay_channel))").run();}
-\nexport default {async fetch(r,e){const u=new URL(r.url),p=u.pathname;
+
+export default {async fetch(r,e){const u=new URL(r.url),p=u.pathname;
 if(p.startsWith("/api/")){try{
 
 if(p==="/api/appliances/poll"&&r.method==="POST"){if(r.headers.get("x-ingest-secret")!==e.INGEST_SECRET)return j({error:"Unauthorized"},401);await ensureApplianceTable(e.DB);const b=await r.json(),dev=String(b.device_id||"energy-meter-01"),now=Date.now();await e.DB.prepare("UPDATE appliance_devices SET last_seen=?,updated_at=? WHERE device_id=?").bind(now,now,dev).run();const rows=await e.DB.prepare("SELECT id,name,kind,relay_channel,desired_state FROM appliance_devices WHERE device_id=? ORDER BY relay_channel").bind(dev).all();return j({ok:true,device_id:dev,commands:rows.results},200)}
