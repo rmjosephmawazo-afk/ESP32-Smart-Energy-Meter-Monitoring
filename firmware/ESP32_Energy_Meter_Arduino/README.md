@@ -1,38 +1,61 @@
-# Arduino IDE firmware setup
+# WattWatch ESP32 firmware (four relay channels)
 
-This folder contains an Arduino IDE sketch version of the ESP32 energy meter firmware.
+This firmware connects an ESP32 DevKit V1 and PZEM-004T V3.0 to the existing Cloudflare Worker API. It uploads meter readings, sends a device heartbeat, polls for appliance commands, and reports the relay states.
 
-## Files
-- `ESP32_Energy_Meter_Arduino.ino`: ESP32 firmware.
-- `secrets.example.h`: safe template only. It contains no real Wi-Fi or MQTT password.
+## Hardware
+- ESP32 DevKit V1
+- PZEM-004T V3.0
+- Four independent single-channel relay modules
 
-## 1. Install Arduino IDE libraries
-In Arduino IDE, open **Sketch → Include Library → Manage Libraries** and install:
-- **PubSubClient** by Nick O'Leary
-- **PZEM-004T-v30** (the library that provides `PZEM004Tv30.h`, commonly listed as PZEM004Tv30 by Jakub Mandula)
+## Relay channel assignment
+| Dashboard appliance | Relay channel | ESP32 GPIO |
+|---|---:|---:|
+| Light | 1 | GPIO 25 |
+| Fan | 2 | GPIO 26 |
+| AC | 3 | GPIO 27 |
+| Water pump | 4 | GPIO 32 |
 
-Also install/select the ESP32 board package using Boards Manager.
+Create four appliances in WattWatch Device Control and assign relay channels 1, 2, 3, and 4 respectively. Use the matching appliance types: light, fan, ac, and pump. The Worker API stores each appliance ID; the ESP32 reads those IDs from the poll response and uses them when reporting actual relay states.
 
-## 2. Create the local secrets file
-1. Download this entire `ESP32_Energy_Meter_Arduino` folder, or download the two files into a folder named `ESP32_Energy_Meter_Arduino`.
-2. In that folder, make a copy of `secrets.example.h`.
-3. Rename the copy to `secrets.h`.
-4. Open `secrets.h` and enter your own Wi-Fi password, MQTT password, and complete EMQX CA certificate.
-5. Do not upload `secrets.h` to GitHub. The repository `.gitignore` excludes files named `secrets.h`.
+## PZEM UART2 signal connections
+- PZEM TX -> ESP32 GPIO 16 (RX2)
+- PZEM RX -> ESP32 GPIO 17 (TX2)
+- PZEM low-voltage interface power and ground: follow the exact PZEM board documentation.
 
-## 3. Open the sketch
-Open `ESP32_Energy_Meter_Arduino.ino` in Arduino IDE. The sketch and `secrets.h` must remain in the same folder. Select your ESP32 board and its serial port.
+Do not connect PZEM UART pins to mains voltage. The PZEM measurement side and any household mains installation must be installed in suitable enclosed, correctly rated equipment by a qualified electrician. Never connect mains voltage to ESP32 pins, a breadboard, or exposed relay contacts.
 
-## 4. Configure EMQX
-- Host: `u1021d11.ala.eu-central-1.emqxsl.com`
-- MQTT over TLS port: `8883`
-- MQTT username: `esp32-device`
-- Topic: `smartmeter/energy/telemetry`
+## Arduino IDE libraries
+Install using **Sketch -> Include Library -> Manage Libraries**:
+- **PZEM-004T-v30** (library providing `PZEM004Tv30.h`)
+- **ArduinoJson** by Benoit Blanchon
 
-Use the password belonging to the `esp32-device` account. The CA certificate must be downloaded from this same EMQX deployment. TLS certificate validation remains enabled; do not use `setInsecure()`.
+Install the ESP32 board package using Boards Manager and select your ESP32 DevKit board.
 
-## 5. Check serial output
-Open Serial Monitor at **115200 baud**. The sketch waits for NTP time synchronization before opening MQTT/TLS, then prints Wi-Fi connection, EMQX connection, and telemetry publish status. Actual measurements will only appear after a correctly configured PZEM sensor is communicating.
+## Configure credentials
+1. Copy `secrets.example.h` to `secrets.h` in this same folder.
+2. Enter your Wi-Fi name, Wi-Fi password, and the existing Cloudflare `INGEST_SECRET`.
+3. Keep `DEVICE_ID` set to `energy-meter-01` unless you have also changed it in WattWatch.
+4. Never commit or share `secrets.h`.
 
-## Hardware notes
-The example uses ESP32 UART2 RX GPIO16 and TX GPIO17. Confirm your exact board pinout and PZEM model before wiring. This sketch is for the low-voltage UART interface; mains wiring and meter installation must be performed by a qualified electrician using suitable enclosed, rated equipment. Never connect mains voltage to ESP32 pins.
+## Relay polarity
+The sketch defaults to `RELAY_ACTIVE_LOW = true`, which is common but not universal. Relay modules vary. Before connecting any appliance, keep all loads disconnected and verify the relay board's logic and safe OFF state. If your module is active HIGH, change the constant to `false`. Do not guess the polarity.
+
+## Firmware behaviour
+- All four outputs are set OFF at startup.
+- Telemetry uploads every 5 seconds to `/api/ingest`.
+- Device heartbeat is sent every 5 seconds to `/api/heartbeat`.
+- Appliance commands are polled every 1.5 seconds from `/api/appliances/poll`.
+- Relay states are reported every 3 seconds to `/api/appliances/report`.
+- TLS certificate verification remains enabled through `worker_ca_bundle.h`; do not use `setInsecure()`.
+
+The ESP32 reports the state it has applied to each relay output. This is not proof that an appliance itself is operating correctly.
+
+## Test procedure
+1. Compile and upload with all appliance loads disconnected.
+2. Open Serial Monitor at 115200 baud.
+3. Verify Wi-Fi and heartbeat messages.
+4. Add the four appliances in the dashboard and assign channels 1-4.
+5. Test each relay output individually with no appliance connected; verify the correct channel changes and the other three remain OFF.
+6. Only after low-voltage functional testing, have a qualified electrician install and verify any mains-connected light, fan, AC, or pump using appropriately rated, enclosed switching equipment and required protection.
+
+A single relay module must be rated for the actual load type and inrush current. AC compressors and pumps can have substantial starting currents; do not assume a relay's printed resistive-current rating is suitable for those loads.
